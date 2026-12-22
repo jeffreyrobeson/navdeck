@@ -1,0 +1,23 @@
+import time, paramiko, os
+PASS=os.environ.get("NAVDECK_NAS_SUDO_PASSWORD", "")
+c=paramiko.SSHClient();c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+c.connect(os.environ.get("NAVDECK_NAS_HOST", "192.168.50.115"),username="fnhass",pkey=paramiko.Ed25519Key.from_private_key_file(os.path.expanduser("~/.ssh/id_ed25519_nas")),timeout=20)
+def run(cmd,timeout=600):
+    full="echo '%s' | sudo -S bash -c '%s'"%(PASS,cmd.replace("'","'\\''"))
+    i,o,e=c.exec_command(full,timeout=timeout)
+    out=o.read().decode("utf-8","replace").strip();err=e.read().decode("utf-8","replace").strip()
+    if out:print(out)
+    if err and "password for" not in err:print("ERR:",err)
+    return out
+print("=== 固化 0.12.5 ===")
+run("docker commit navdeck navdeck-layout:0.12.5")
+print("=== compose 指向 0.12.5 ===")
+run("sed -i 's|image: navdeck-layout:0.12.4|image: navdeck-layout:0.12.5|' /vol1/1000/navdeck/compose.yaml")
+run("grep -n 'image:' /vol1/1000/navdeck/compose.yaml")
+print("=== force-recreate ===")
+run("cd /vol1/1000/navdeck && docker compose up -d --force-recreate")
+time.sleep(17)
+run("docker ps --filter name=navdeck --format '{{.Names}} {{.Status}} {{.Image}}'")
+run("curl -s --noproxy '*' -o /dev/null -w 'health=%{http_code}\\n' --max-time 10 http://127.0.0.1:23000/api/health")
+run("docker exec navdeck sh -c 'echo inline=$(grep -c navdeck-inline-layout /app/.next/server/chunks/ssr/*0tnvi6q._.js); echo sw=$(head -1 /app/public/sw.js); echo css=$(grep -c \"section.group{\" /app/.next/static/chunks/2lxvvkyraso75-v4.css)'")
+c.close()

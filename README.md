@@ -2,6 +2,49 @@
 
 自托管 Docker 导航站，面向 NAS 玩家。卡片化展示自托管服务，集成 Docker 容器状态监控、内外网双地址自动切换、全局搜索（Cmd+K + 拼音匹配）和单用户认证保护。
 
+## 🆕 本次更新内容说明（Dashy 风格卡片布局定制）
+
+> 更新日期：2026-12-22 · 固化镜像：`navdeck-layout:0.12.6`
+> 完整的原理、补丁清单、部署命令与验证方法见 [卡片布局定制说明](./docs/card-layout-customization.md)
+
+本 fork 在官方 NavDeck 基础上，把首页从「分类内卡片多列网格」改成 **Dashy 风格的分类卡片式竖排**，并根治了定制样式反复不生效的问题。
+
+### 更新了什么
+
+| 项目 | 更新前 | 更新后 |
+| --- | --- | --- |
+| 分类容器 | 18 个分类纵向堆叠、分类内卡片横向铺开 | `div:has(> section.group)` 多列自适应网格（`auto-fill` + `minmax(min(300px,100%),1fr)`） |
+| 分类外观 | 无边框的纯标题分区 | 深色底 + 青绿描边 + 10px 圆角卡片 |
+| 分类内项目 | 72px 图标的多列网格 | **单列竖排长条**：28px 图标在左、文字在右、超出省略 |
+| 无图标项占位 | 80px 首字母大方块 / 缩小后成空心小框 | 青绿字母徽章（底色 + 描边 + 浅青字） |
+| 切换按钮 | 淹没在图标堆里 | 显眼的「横排 / 竖排」胶囊按钮，右上角一键切换 |
+| 默认布局 | 横排 | **竖排**，`localStorage` 记忆用户选择 |
+| Service Worker | `/_next/static/` 缓存优先，旧 CSS/JS 长期不更新 | 透传模式，install / activate 清空所有缓存 |
+
+### 之前「改了却看不到」的根因
+
+1. 首帧注入脚本少了一个闭合 `}`，`node --check` 报 `Unexpected token 'catch'`，脚本整体不执行，既没有 `data-card-layout` 也没有内联样式；
+2. 官方 `sw.js` 对 `/_next/static/` 采用缓存优先，浏览器一直拿到旧资源。
+
+修法：把最终 CSS 以 base64 内联进 `<script id="card-layout-init">`，在首帧同步注入 `<style id="navdeck-inline-layout">`，绕开 `/_next/static/` 的 immutable 强缓存；同时把 `sw.js` 改成透传。
+
+### 改动的源码文件
+
+- `src/lib/card-layout.ts` — 布局模式常量与内联 CSS base64
+- `src/hooks/useCardLayout.ts` — 切换 hook 与 localStorage 持久化
+- `src/app/layout.tsx` — 首帧脚本注入
+- `src/components/layout/FloatingToolbar.tsx` — 横排 / 竖排切换按钮
+- `src/app/globals.css` — 可读版竖排规则（`section.group` 卡片、单列长条、占位徽章）
+- `public/sw.js` — 透传模式 Service Worker
+
+### 部署与验证
+
+部署脚本已脱敏（sudo 密码走 `NAVDECK_NAS_SUDO_PASSWORD`，主机地址走 `NAVDECK_NAS_HOST`），配套资源在 [`docs/card-layout/`](./docs/card-layout/)：最终 CSS、首帧注入脚本、透传 sw、5 个源码副本、6 个部署 / 验证脚本、效果截图。
+
+验证结果：1920 / 1440 → 4 列分类卡片，1280 / 1024 → 3 列，800 → 2 列，640 / 420 → 1 列；分类内始终单列；刷新保持、可切回横排；`--force-recreate` 后仍生效，`/api/health` 返回 200。
+
+> ⚠️ 定制打在编译产物上，**升级官方镜像会被覆盖**，需按 [文档第 8 节](./docs/card-layout-customization.md) 重新执行部署脚本。
+
 ## 📖 使用手册
 
 完整使用手册包含界面截图，涵盖登录与基本操作、主页总览、卡片与分类、全局搜索、Widget 小组件、Lucky 和 Gately 规则同步、外观与壁纸、站点设置、备份恢复与部署。[使用手册](./docs/manual.md)
